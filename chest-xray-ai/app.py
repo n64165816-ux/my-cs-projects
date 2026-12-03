@@ -1,3 +1,5 @@
+import os
+import gdown
 import streamlit as st
 import tensorflow as tf
 import numpy as np
@@ -11,10 +13,15 @@ CLASS_NAMES = [
     "Tuberculose Pulmonaire (Suspicion TB)"
 ]
 
-# Load the trained 94.5% accuracy model from the subfolder
+MODEL_PATH = "lung_assistant_3class.keras"
+DRIVE_FILE_ID = "1VbUFqptPHPLzc_qd2uChZ8OCA85IQk1p"
+
+# Download the trained model from Google Drive on first launch and cache it
 @st.cache_resource
 def load_trained_model():
-    return tf.keras.models.load_model("chest-xray-ai/lung_assistant_3class.keras")
+    if not os.path.exists(MODEL_PATH):
+        gdown.download(id=DRIVE_FILE_ID, output=MODEL_PATH, quiet=False)
+    return tf.keras.models.load_model(MODEL_PATH)
 
 def make_gradcam_heatmap(img_array, model, last_conv_layer_name="conv5_block16_concat"):
     grad_model = tf.keras.models.Model(
@@ -48,15 +55,16 @@ st.caption("Outil d'aide à la décision médicale : **Normal** vs **Pneumonie**
 uploaded_file = st.file_uploader("Importer une Radiographie Thoracique (PNG / JPG)", type=["png", "jpg", "jpeg"])
 
 if uploaded_file is not None:
-    model = load_trained_model()
-    raw_image = Image.open(uploaded_file).convert("RGB")
-    img_array = tf.keras.utils.img_to_array(raw_image)
-    padded_img = tf.image.resize_with_pad(img_array, IMG_SIZE, IMG_SIZE)
-    input_batch = tf.expand_dims(padded_img, 0)
+    with st.spinner("Chargement du modèle IA et analyse en cours..."):
+        model = load_trained_model()
+        raw_image = Image.open(uploaded_file).convert("RGB")
+        img_array = tf.keras.utils.img_to_array(raw_image)
+        padded_img = tf.image.resize_with_pad(img_array, IMG_SIZE, IMG_SIZE)
+        input_batch = tf.expand_dims(padded_img, 0)
 
-    probs = model.predict(input_batch)[0]
-    top_idx = int(np.argmax(probs))
-    confidence = probs[top_idx] * 100
+        probs = model.predict(input_batch)[0]
+        top_idx = int(np.argmax(probs))
+        confidence = probs[top_idx] * 100
 
     col1, col2 = st.columns(2)
     with col1:
